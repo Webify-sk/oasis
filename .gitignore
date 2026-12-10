@@ -41,3 +41,22 @@ yarn-error.log*
 next-env.d.ts
 
 .vercel
+
+# database dumps, backups and debug output — contain client data, never commit
+/prod_*.sql
+/schema_dump.sql
+/backup/
+/.git_backup/
+/*.diff
+/*.json
+!/package.json
+!/package-lock.json
+!/tsconfig.json
+!/vercel.json
+
+# one-off scripts that had keys or connection strings written into them
+/check-reservation.js
+/apply-migration.js
+/add_display_order.js
+/scripts/seed_vouchers.js
+/scripts/check_vouchers.js

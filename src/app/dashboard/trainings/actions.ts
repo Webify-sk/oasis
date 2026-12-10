@@ -229,8 +229,9 @@ export async function bookTraining(trainingTypeId: string, startTimeISO: string,
     }
 
     // Insert booking (the DB trigger re-checks capacity under a lock; the unique index
-    // stops a double submit)
-    const { data: newBookingParams, error: bookingError } = await supabase
+    // stops a double submit). Written with the service role: clients have no INSERT
+    // policy on bookings, otherwise they could book through the REST API for free.
+    const { data: newBookingParams, error: bookingError } = await db
         .from('bookings')
         .insert({
             user_id: user.id,

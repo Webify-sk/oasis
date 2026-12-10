@@ -236,7 +236,10 @@ export async function deleteCosmeticService(id: string) {
 // --- Employees ---
 
 export async function getEmployees() {
-    const supabase = await createClient()
+    // Service role: the employee's display name comes from her profile, and profiles
+    // are no longer readable by clients or anonymous visitors (RLS).
+    const { createAdminClient } = await import('@/utils/supabase/admin');
+    const supabase = createAdminClient();
     const { data, error } = await supabase
         .from('employees')
         .select(`
@@ -260,7 +263,10 @@ export async function getEmployees() {
 }
 
 export async function getEmployeesForService(serviceId: string) {
-    const supabase = await createClient()
+    // Service role: the employee's display name comes from her profile, and profiles
+    // are no longer readable by clients or anonymous visitors (RLS).
+    const { createAdminClient } = await import('@/utils/supabase/admin');
+    const supabase = createAdminClient();
 
     // Query employees who have an entry in employee_services for this serviceId
     const { data, error } = await supabase
