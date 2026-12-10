@@ -16,6 +16,26 @@ function generateVoucherCode(length: number = 8): string {
 
 import { createVoucherCheckoutSession } from '@/app/actions/stripe';
 
+// A training voucher is only worth the number in "Počet vstupov" — the description is
+// just text. With 0 the buyer pays and the recipient gets nothing, so 0 is refused
+// both when the product is saved and when it is sold.
+function readVoucherProductFields(formData: FormData) {
+    const title = ((formData.get('title') as string) || '').trim();
+    const price = parseFloat(formData.get('price') as string);
+    const category = (formData.get('category') as string) || 'Training';
+    const description = (formData.get('description') as string) || '';
+    const rawCredits = parseInt(formData.get('credits') as string, 10);
+    // Beauty vouchers are redeemed at the reception and never add entries.
+    const credits = category === 'Beauty' ? 0 : rawCredits;
+
+    if (!title) return { error: 'Zadajte názov produktu.' };
+    if (!Number.isFinite(price) || price <= 0) return { error: 'Zadajte cenu vyššiu ako 0 €.' };
+    if (category !== 'Beauty' && (!Number.isInteger(credits) || credits < 1)) {
+        return { error: 'Poukaz na tréningy musí mať aspoň 1 vstup. Vstupy uvedené len v popise sa klientovi nepripíšu.' };
+    }
+    return { title, price, category, description, credits };
+}
+
 export async function buyVoucher(formData: FormData) {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
@@ -57,6 +77,16 @@ export async function buyVoucher(formData: FormData) {
         return { success: false, message: 'Produkt sa nenašiel.' };
     }
 
+    if (!product.is_active) {
+        return { success: false, message: 'Tento poukaz už nie je v ponuke.' };
+    }
+
+    // Never take money for a training voucher that would add no entries.
+    if (product.category !== 'Beauty' && !(Number(product.credit_amount) >= 1)) {
+        console.error('Voucher product has no entries set, purchase refused:', product.id);
+        return { success: false, message: 'Tento poukaz sa momentálne nedá zakúpiť. Kontaktujte nás prosím.' };
+    }
+
     // 2. Create Stripe Checkout Session
     const origin = (await headers()).get('origin') || process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3001';
 
@@ -78,7 +108,8 @@ export async function buyVoucher(formData: FormData) {
         message,
         billingData, // NEW: Pass billing data
         redirectUrls, // NEW: Pass redirect URLs
-        product.category // NEW: Pass Category for VAT
+        product.category, // NEW: Pass Category for VAT
+        product.title
     );
 
     if (sessionRes?.error) {
@@ -102,16 +133,14 @@ export async function createVoucherProduct(formData: FormData) {
     const { data: profile } = await supabase.from('profiles').select('role').eq('id', user.id).single();
     if (profile?.role !== 'admin') return { success: false, message: 'Unauthorized' };
 
-    const title = formData.get('title') as string;
-    const price = parseFloat(formData.get('price') as string);
-    const credits = parseInt(formData.get('credits') as string);
-    const category = formData.get('category') as string || 'Gift';
-    const description = formData.get('description') as string;
+    const fields = readVoucherProductFields(formData);
+    if ('error' in fields) return { success: false, message: fields.error };
+    const { title, price, credits, category, description } = fields;
 
     const { error } = await supabase.from('voucher_products').insert({
         title,
         price,
-        credit_amount: parseInt(credits.toString()), // Ensure int
+        credit_amount: credits,
         category,
         description,
         is_active: true
@@ -245,17 +274,15 @@ export async function updateVoucherProduct(formData: FormData) {
     if (profile?.role !== 'admin') return { success: false, message: 'Unauthorized' };
 
     const id = formData.get('id') as string;
-    const title = formData.get('title') as string;
-    const price = parseFloat(formData.get('price') as string);
-    const credits = parseInt(formData.get('credits') as string);
-    const category = formData.get('category') as string || 'Gift';
-    const description = formData.get('description') as string;
     const isActive = formData.get('is_active') === 'on';
+    const fields = readVoucherProductFields(formData);
+    if ('error' in fields) return { success: false, message: fields.error };
+    const { title, price, credits, category, description } = fields;
 
     const { error } = await supabase.from('voucher_products').update({
         title,
         price,
-        credit_amount: parseInt(credits.toString()),
+        credit_amount: credits,
         category,
         description,
         is_active: isActive

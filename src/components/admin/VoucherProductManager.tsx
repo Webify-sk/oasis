@@ -22,6 +22,9 @@ export function VoucherProductManager() {
             if (result.success) {
                 setMessage({ type: 'success', text: result.message || 'Produkt úspešne vytvorený' });
                 (document.getElementById('createParamsForm') as HTMLFormElement).reset();
+                // reset() puts the select back on "Tréningy"; the state must follow, otherwise
+                // the entries field stays hidden and the next training voucher is saved with 0.
+                setSelectedCategory('Training');
                 router.refresh();
             } else {
                 setMessage({ type: 'error', text: result.message || 'Chyba pri vytváraní' });
@@ -64,7 +67,7 @@ export function VoucherProductManager() {
                         </label>
                         <select
                             name="category"
-                            defaultValue="Training"
+                            value={selectedCategory}
                             className={styles.input}
                             style={{ height: '42px', backgroundColor: 'white' }}
                             onChange={(e) => setSelectedCategory(e.target.value)}
@@ -100,13 +103,23 @@ export function VoucherProductManager() {
                             <input
                                 name="credits"
                                 type="number"
+                                min={1}
+                                step={1}
                                 required
                                 className={styles.input}
-                                placeholder="0"
+                                placeholder="napr. 3"
                             />
+                            <p style={{ fontSize: '0.75rem', color: '#6b7280', marginTop: '0.35rem', lineHeight: 1.4 }}>
+                                Toľko vstupov sa klientovi pripíše po uplatnení kódu v profile. Vstupy uvedené len v popise sa nepripíšu.
+                            </p>
                         </div>
                     ) : (
-                        <input type="hidden" name="credits" value="0" />
+                        <div>
+                            <input type="hidden" name="credits" value="0" />
+                            <p style={{ fontSize: '0.75rem', color: '#6b7280', lineHeight: 1.4 }}>
+                                Beauty poukaz sa uplatňuje na recepcii a vstupy na tréningy nepridáva. Ak balíček obsahuje aj vstupy zdarma, pridajte ich klientovi ručne v časti Užívatelia.
+                            </p>
+                        </div>
                     )}
 
                     {/* Description */}

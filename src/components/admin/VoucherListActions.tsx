@@ -21,6 +21,7 @@ export function VoucherListActions({ product }: { product: VoucherProduct }) {
     const [isDeleting, setIsDeleting] = useState(false);
     const [isEditing, setIsEditing] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
+    const [category, setCategory] = useState(product.category || 'Training');
 
     const handleDelete = async () => {
         if (!confirm('Naozaj chcete zmazať tento produkt?')) return;
@@ -93,7 +94,7 @@ export function VoucherListActions({ product }: { product: VoucherProduct }) {
 
                                 <div>
                                     <label className={styles.label}>Kategória</label>
-                                    <select name="category" defaultValue={product.category || 'Training'} className={styles.input} style={{ height: '42px', backgroundColor: 'white' }}>
+                                    <select name="category" value={category} onChange={(e) => setCategory(e.target.value)} className={styles.input} style={{ height: '42px', backgroundColor: 'white' }}>
                                         <option value="Training">Tréningy</option>
                                         <option value="Beauty">Beauty</option>
                                         <option value="Gift">Gift</option>
@@ -105,10 +106,23 @@ export function VoucherListActions({ product }: { product: VoucherProduct }) {
                                     <input name="price" type="number" step="0.01" defaultValue={product.price} required className={styles.input} />
                                 </div>
 
-                                <div>
-                                    <label className={styles.label}>Vstupy (len pre training)</label>
-                                    <input name="credits" type="number" defaultValue={product.credit_amount} required className={styles.input} />
-                                </div>
+                                {category === 'Beauty' ? (
+                                    <div>
+                                        <input type="hidden" name="credits" value="0" />
+                                        <label className={styles.label}>Vstupy</label>
+                                        <p style={{ fontSize: '0.75rem', color: '#6b7280', lineHeight: 1.4 }}>
+                                            Beauty poukaz sa uplatňuje na recepcii a vstupy na tréningy nepridáva.
+                                        </p>
+                                    </div>
+                                ) : (
+                                    <div>
+                                        <label className={styles.label}>Počet vstupov</label>
+                                        <input name="credits" type="number" min={1} step={1} defaultValue={product.credit_amount > 0 ? product.credit_amount : ''} required className={styles.input} placeholder="napr. 3" />
+                                        <p style={{ fontSize: '0.75rem', color: '#6b7280', marginTop: '0.35rem', lineHeight: 1.4 }}>
+                                            Toľko vstupov sa klientovi pripíše po uplatnení kódu v profile. Vstupy uvedené len v popise sa nepripíšu.
+                                        </p>
+                                    </div>
+                                )}
 
                                 <div className={styles.fullWidth}>
                                     <label className={styles.label}>Popis</label>

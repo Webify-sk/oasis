@@ -70,7 +70,15 @@ export default async function AdminVouchersPage() {
                                         {Number(product.price).toFixed(2)} €
                                     </td>
                                     <td className={styles.td} style={{ textAlign: 'right', fontFamily: 'monospace' }}>
-                                        {product.credit_amount}
+                                        {product.category === 'Beauty' ? (
+                                            <span style={{ color: '#9ca3af' }} title="Beauty poukaz sa uplatňuje na recepcii, vstupy nepridáva">–</span>
+                                        ) : product.credit_amount > 0 ? (
+                                            product.credit_amount
+                                        ) : (
+                                            <span style={{ color: '#b91c1c', fontFamily: 'inherit', fontWeight: 600 }} title="Klient po uplatnení kódu nedostane žiadny vstup. Upravte produkt a doplňte počet vstupov.">
+                                                0 – doplňte
+                                            </span>
+                                        )}
                                     </td>
                                     <td className={styles.td} style={{ textAlign: 'center' }}>
                                         <span className={`${styles.statusBadge} ${product.is_active ? styles.active : styles.inactive}`}>

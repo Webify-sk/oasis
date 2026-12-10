@@ -24,6 +24,7 @@ import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { sendEmail } from '@/utils/email';
 import { generateVoucherPDF } from '@/utils/pdf-generator';
 import { generateNextInvoiceNumber } from '@/utils/invoice';
+import { voucherValueLabel, escapeHtml } from '@/utils/voucher-label';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
     apiVersion: '2024-12-18.acacia' as any,
@@ -76,6 +77,20 @@ export async function POST(req: Request) {
             }
             const code = generateCode();
 
+            // What the voucher is worth, in words: "3 vstupy" for training vouchers,
+            // the product title for Beauty ones (they carry no entries).
+            const voucherCredits = parseInt(creditAmount) || 0;
+            const { data: voucherProduct } = await supabase
+                .from('voucher_products')
+                .select('title')
+                .eq('id', productId)
+                .maybeSingle();
+            const voucherLabel = voucherValueLabel(voucherCredits, voucherProduct?.title);
+            const voucherLabelHtml = escapeHtml(voucherLabel);
+            const voucherDescription = voucherCredits > 0
+                ? `Nákup: Darčekový poukaz (${voucherLabel})`
+                : `Nákup: Darčekový poukaz – ${voucherLabel}`;
+
             // Insert Voucher
             const { error: insertError } = await supabase
                 .from('vouchers')
@@ -86,7 +101,7 @@ export async function POST(req: Request) {
                     recipient_email: recipientEmail,
                     sender_name: senderName,
                     message: message,
-                    credit_amount: parseInt(creditAmount),
+                    credit_amount: voucherCredits,
                     status: 'active'
                 });
 
@@ -125,7 +140,7 @@ export async function POST(req: Request) {
             const { error: invoiceError } = await supabase.from('invoices').insert({
                 user_id: userId === 'guest' ? null : userId,
                 invoice_number: invNum,
-                description: `Nákup: Darčekový poukaz (${creditAmount} vstupov)`,
+                description: voucherDescription,
                 amount: (session.amount_total || 0) / 100,
                 discount_amount: discountAmount,
                 currency: session.currency || 'eur',
@@ -165,15 +180,10 @@ export async function POST(req: Request) {
             // Generate PDF
             let pdfBuffer: Buffer | undefined;
             try {
-                // Ensure creditAmount is a valid number
-                const amount = parseInt(creditAmount);
-                if (isNaN(amount)) {
-                    console.error('Invalid credit amount for PDF:', creditAmount);
-                }
-
                 pdfBuffer = await generateVoucherPDF({
                     code: code,
-                    amount: isNaN(amount) ? 0 : amount,
+                    amount: voucherCredits,
+                    label: voucherLabel,
                     sender: senderName || 'Neznámy odosielateľ',
                     message: message || ''
                 });
@@ -187,7 +197,7 @@ export async function POST(req: Request) {
                 `
                 <h1 style="color: #5E715D; text-align: center;">Máš darček!</h1>
                 <p style="font-size: 16px;">Dobrý deň,</p>
-                <p style="font-size: 16px;"><strong>${senderName}</strong> Vám posiela ${creditAmount} vstupov do Oasis Lounge.</p>
+                <p style="font-size: 16px;"><strong>${senderName}</strong> Vám posiela ${voucherCredits > 0 ? `${voucherLabelHtml} do Oasis Lounge` : `darčekový poukaz do Oasis Lounge: <strong>${voucherLabelHtml}</strong>`}.</p>
                 
                 <div style="background-color: #f9f9f9; border: 2px dashed #5E715D; padding: 20px; text-align: center; margin: 30px 0;">
                     <p style="margin: 0; font-size: 14px; color: #666;">Váš kód voucheru:</p>
@@ -196,9 +206,13 @@ export async function POST(req: Request) {
 
                 ${message ? `<p style="font-style: italic; text-align: center; color: #666; margin-bottom: 30px;">"${message}"</p>` : ''}
 
-                <div style="text-align: center;">
-                    <a href="${process.env.NEXT_PUBLIC_BASE_URL || 'https://profil.oasislounge.sk'}" class="button">Uplatniť voucher</a>
-                </div>
+                ${voucherCredits > 0
+                    ? `<p style="font-size: 14px; color: #666; text-align: center;">Vstupy sa pripíšu až po uplatnení kódu: prihláste sa (alebo si vytvorte účet), otvorte <strong>Profil</strong> a kód zadajte v časti <strong>Uplatniť darčekový poukaz</strong>.</p>`
+                    : `<p style="font-size: 14px; color: #666; text-align: center;">Poukaz uplatníte priamo na recepcii Oasis Lounge – stačí ukázať tento kód.</p>`}
+
+                ${voucherCredits > 0 ? `<div style="text-align: center;">
+                    <a href="${process.env.NEXT_PUBLIC_BASE_URL || 'https://profil.oasislounge.sk'}/dashboard/profile" class="button">Uplatniť voucher</a>
+                </div>` : ''}
                 `,
                 `Váš kód voucheru: ${code}`
             );
@@ -222,9 +236,10 @@ export async function POST(req: Request) {
                     `
                     <h1 style="color: #5E715D;">Ďakujeme za nákup!</h1>
                     <p>Váš darčekový poukaz bol úspešne vytvorený a odoslaný príjemcovi (${recipientEmail}).</p>
+                    ${voucherCredits > 0 ? '<p>Vstupy sa pripíšu tomu, kto kód uplatní vo svojom profile v časti „Uplatniť darčekový poukaz“. Samotným nákupom sa na Váš účet nepripisujú.</p>' : ''}
                     <div class="highlight-box">
                         <p style="margin: 5px 0;"><strong>Kód voucheru:</strong> ${code}</p>
-                        <p style="margin: 5px 0;"><strong>Hodnota:</strong> ${creditAmount} vstupov</p>
+                        <p style="margin: 5px 0;"><strong>Poukaz:</strong> ${voucherLabelHtml}</p>
                         <p style="margin: 5px 0;"><strong>Správa:</strong> "${message}"</p>
                     </div>
                     `
@@ -255,7 +270,7 @@ export async function POST(req: Request) {
                         amount: (session.amount_total || 0) / 100,
                         discountAmount: discountAmount !== null ? discountAmount : undefined,
                         currency: session.currency || 'eur',
-                        description: `Nákup: Darčekový poukaz (${creditAmount} vstupov)`,
+                        description: voucherDescription,
                         buyerName: billingDetails.name,
                         buyerAddress: billingDetails.address,
                         buyerIco: billingData.company_ico || undefined,

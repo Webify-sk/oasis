@@ -5,6 +5,7 @@ import Stripe from 'stripe'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/utils/supabase/server'
 import { PackageId } from '@/lib/constants/creditPackages'
+import { voucherValueLabel } from '@/utils/voucher-label'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
     apiVersion: '2024-12-18.acacia' as any,
@@ -225,7 +226,8 @@ export async function createVoucherCheckoutSession(
         success: string;
         cancel: string;
     },
-    category?: string
+    category?: string,
+    productTitle?: string
 ) {
     const supabase = await createClient()
     try {
@@ -277,7 +279,7 @@ export async function createVoucherCheckoutSession(
                     price_data: {
                         currency: 'eur',
                         product_data: {
-                            name: `Darčekový poukaz (${credits} vstupov)`,
+                            name: `Darčekový poukaz – ${voucherValueLabel(Number(credits), productTitle)}`,
                             description: `Od: ${senderName}`,
                         },
                         unit_amount: Math.round(price * 100),

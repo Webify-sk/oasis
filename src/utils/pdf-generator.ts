@@ -15,6 +15,8 @@ function removeAccents(str: any): string {
 export async function generateVoucherPDF(data: {
     code: string;
     amount: number;
+    /** What the voucher is for, e.g. "3 vstupy" or a Beauty product title. Replaces "<amount> VSTUPOV". */
+    label?: string;
     sender: string;
     message?: string;
     expiryDate?: string;
@@ -121,8 +123,16 @@ export async function generateVoucherPDF(data: {
     y -= 50;
 
     // Amount
-    const amountText = `${data.amount} VSTUPOV`;
-    const amountSize = 24;
+    // Emoji and other symbols the font cannot draw are dropped; without the custom font
+    // only WinAnsi characters are safe, so accents go too.
+    const rawLabel = (data.label || '').replace(/\s+/g, ' ').replace(/[^\u0020-\u024F\u2013\u2014\u201E\u201C]/g, '').trim();
+    const safeLabel = customFont ? rawLabel : removeAccents(rawLabel);
+    const amountText = (safeLabel || `${data.amount} VSTUPOV`).toUpperCase();
+    // Long product titles shrink to stay inside the frame.
+    let amountSize = 24;
+    while (amountSize > 12 && mainFont.widthOfTextAtSize(amountText, amountSize) > width - 120) {
+        amountSize -= 1;
+    }
     const amountWidth = mainFont.widthOfTextAtSize(amountText, amountSize);
     page.drawText(amountText, {
         x: (width - amountWidth) / 2,
